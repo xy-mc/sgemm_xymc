@@ -21,6 +21,7 @@ void sgemm_v11_tensor_core_cp_async(float* C, const float* A, const float* B, co
 void sgemm_v12_tensor_core_mma(float* C, const float* A, const float* B, const MatrixDims& dims);
 void sgemm_v13_tensor_core_mma_swizzle(float* C, const float* A, const float* B, const MatrixDims& dims);
 void sgemm_v14_tensor_core_mma_kStage(float* C, const float* A, const float* B, const MatrixDims& dims);
+void sgemm_v15_cutlass(float* C, const float* A, const float* B, const MatrixDims& dims);
 
 void sgemm_tensor_example(float* C, const float* A, const float* B, const MatrixDims& dims);
 
@@ -129,6 +130,7 @@ int main() {
         results.push_back(runPerformanceTest(sgemm_v12_tensor_core_mma, data, num_test, "Tensor Core mma"));
         // results.push_back(runPerformanceTest(sgemm_v13_tensor_core_mma_swizzle, data, num_test, "Tensor Core mma swizzle"));
         results.push_back(runPerformanceTest(sgemm_v14_tensor_core_mma_kStage, data, num_test, "Tensor Core mma kStage"));
+        results.push_back(runPerformanceTest(sgemm_v15_cutlass, data, num_test, "CUTLASS"));
         // results.push_back(runPerformanceTest(sgemm_tensor_example, data, num_test, "Tensor Core Example"));
         results.push_back(runPerformanceTest(sgemm_cublas_tensorcore, data, num_test, "cuBLAS Tensor Core"));
         // 打印所有结果
@@ -156,6 +158,7 @@ int main() {
         // error_results.push_back(runErrorTest(sgemm_v12_tensor_core_mma, data, "Tensor Core mma"));
         // error_results.push_back(runErrorTest(sgemm_v13_tensor_core_mma_swizzle, data, "Tensor Core mma swizzle"));
         // error_results.push_back(runErrorTest(sgemm_v14_tensor_core_mma_kStage, data, "Tensor Core mma kStage"));
+        error_results.push_back(runErrorTest(sgemm_v15_cutlass, data, "CUTLASS"));
         for (const auto& result : error_results) {
             printErrorResult(result);
         }

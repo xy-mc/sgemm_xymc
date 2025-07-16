@@ -27,6 +27,8 @@ if(CMAKE_BUILD_TYPE STREQUAL "Debug")
 endif()
 
 # 添加头文件目录
+# CUTLASS
+include_directories(../cutlass/include ../cutlass/tools/util/include)
 include_directories(include)
 
 # 添加源文件
@@ -47,6 +49,7 @@ set(SOURCES
     src/sgemm_v12_tensor_core_mma.cu
     src/sgemm_v13_tensor_core_mma_swizzle.cu
     src/sgemm_v14_tensor_core_mma_kStage.cu
+    src/sgemm_v15_cutlass.cu
     src/sgemm_cublas.cu
     src/sgemm_cublas_tensor_core.cu
     src/utils.cu
