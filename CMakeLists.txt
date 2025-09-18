@@ -8,6 +8,9 @@ set(CMAKE_CUDA_ARCHITECTURES 86)  # 根据你的GPU调整
 set(CMAKE_CUDA_STANDARD 17)
 set(CMAKE_CUDA_STANDARD_REQUIRED ON)
 
+# 添加实验性标志以支持 constexpr 在 __host__ __device__ 函数中的使用
+set(CMAKE_CUDA_FLAGS "${CMAKE_CUDA_FLAGS} --expt-relaxed-constexpr")
+
 # 限制每个线程使用的寄存器数量为128
 # set(CMAKE_CUDA_FLAGS "${CMAKE_CUDA_FLAGS} -maxrregcount=128")
 
@@ -50,6 +53,7 @@ set(SOURCES
     src/sgemm_v13_tensor_core_mma_swizzle.cu
     src/sgemm_v14_tensor_core_mma_kStage.cu
     src/sgemm_v15_cutlass.cu
+    src/sgemm_v16_cutlass_cute.cu
     src/sgemm_cublas.cu
     src/sgemm_cublas_tensor_core.cu
     src/utils.cu
@@ -59,7 +63,7 @@ set(SOURCES
 add_executable(sgemm_benchmark ${SOURCES})
 
 # 创建测试程序
-add_executable(test_sgemm src/test_sgemm.cu src/sgemm_v14_tensor_core_mma_kStage.cu)
+add_executable(test_sgemm src/test_sgemm.cu src/sgemm_v16_cutlass_cute.cu)
 
 # 链接CUDA库
 target_link_libraries(sgemm_benchmark cublas cudart)

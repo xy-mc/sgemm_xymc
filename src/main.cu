@@ -4,7 +4,7 @@
 #include <fstream>
 #include <iomanip>
 
-#define num_test 5
+#define num_test 1
 // 声明不同版本的SGEMM实现
 void sgemm_v0_global_memory(float* C, const float* A, const float* B, const MatrixDims& dims);
 void sgemm_v1_shared_memory(float* C, const float* A, const float* B, const MatrixDims& dims);
@@ -22,6 +22,7 @@ void sgemm_v12_tensor_core_mma(float* C, const float* A, const float* B, const M
 void sgemm_v13_tensor_core_mma_swizzle(float* C, const float* A, const float* B, const MatrixDims& dims);
 void sgemm_v14_tensor_core_mma_kStage(float* C, const float* A, const float* B, const MatrixDims& dims);
 void sgemm_v15_cutlass(float* C, const float* A, const float* B, const MatrixDims& dims);
+void sgemm_v16_cutlass_cute(float* C, const float* A, const float* B, const MatrixDims& dims);
 
 void sgemm_tensor_example(float* C, const float* A, const float* B, const MatrixDims& dims);
 
@@ -91,11 +92,11 @@ int main() {
         // {128, 128, 128},
         // {256, 256, 256},
         // {512, 512, 512},
-        {1024, 1024, 1024},
-        {2048, 2048, 2048},
+        // {1024, 1024, 1024},
+        // {2048, 2048, 2048},
         {4096, 4096, 4096},
-        {8192, 8192, 8192}, // 大于等于这个尺寸会导致compute throughput不合理下降
-        {16384, 16384, 16384},
+        // {8192, 8192, 8192}, // 大于等于这个尺寸会导致compute throughput不合理下降
+        // {16384, 16384, 16384},
         // {32768, 32768, 32768}
     };
 
@@ -114,23 +115,24 @@ int main() {
         // 运行所有版本的SGEMM
         std::vector<PerformanceResult> results;
         
-        results.push_back(runPerformanceTest(sgemm_v0_global_memory, data, num_test, "Global Memory"));
-        results.push_back(runPerformanceTest(sgemm_v1_shared_memory, data, num_test, "Shared Memory"));
-        results.push_back(runPerformanceTest(sgemm_v2_tiling, data, num_test, "Tiling"));
-        results.push_back(runPerformanceTest(sgemm_v3_vectorized, data, num_test, "Vectorized"));
-        results.push_back(runPerformanceTest(sgemm_v4_register, data, num_test, "Register"));
-        results.push_back(runPerformanceTest(sgemm_v5_transpose, data, num_test, "Transpose"));
-        results.push_back(runPerformanceTest(sgemm_v6_double_buffer, data, num_test, "Double Buffer"));
-        results.push_back(runPerformanceTest(sgemm_v7_bank_conflict, data, num_test, "Bank Conflict"));
-        results.push_back(runPerformanceTest(sgemm_cublas, data, num_test, "cuBLAS"));
-        results.push_back(runPerformanceTest(sgemm_v8_tensor_core, data, num_test, "Tensor Core"));
+        // results.push_back(runPerformanceTest(sgemm_v0_global_memory, data, num_test, "Global Memory"));
+        // results.push_back(runPerformanceTest(sgemm_v1_shared_memory, data, num_test, "Shared Memory"));
+        // results.push_back(runPerformanceTest(sgemm_v2_tiling, data, num_test, "Tiling"));
+        // results.push_back(runPerformanceTest(sgemm_v3_vectorized, data, num_test, "Vectorized"));
+        // results.push_back(runPerformanceTest(sgemm_v4_register, data, num_test, "Register"));
+        // results.push_back(runPerformanceTest(sgemm_v5_transpose, data, num_test, "Transpose"));
+        // results.push_back(runPerformanceTest(sgemm_v6_double_buffer, data, num_test, "Double Buffer"));
+        // results.push_back(runPerformanceTest(sgemm_v7_bank_conflict, data, num_test, "Bank Conflict"));
+        // results.push_back(runPerformanceTest(sgemm_cublas, data, num_test, "cuBLAS"));
+        // results.push_back(runPerformanceTest(sgemm_v8_tensor_core, data, num_test, "Tensor Core"));
         // results.push_back(runPerformanceTest(sgemm_v9_tensor_core_bank_conflict, data, num_test, "Tensor Core Bank Conflict"));
         // results.push_back(runPerformanceTest(sgemm_v10_tensor_core_vectorized, data, num_test, "Tensor Core Vectorized"));
-        results.push_back(runPerformanceTest(sgemm_v11_tensor_core_cp_async, data, num_test, "Tensor Core cp.async"));
-        results.push_back(runPerformanceTest(sgemm_v12_tensor_core_mma, data, num_test, "Tensor Core mma"));
+        // results.push_back(runPerformanceTest(sgemm_v11_tensor_core_cp_async, data, num_test, "Tensor Core cp.async"));
+        // results.push_back(runPerformanceTest(sgemm_v12_tensor_core_mma, data, num_test, "Tensor Core mma"));
         // results.push_back(runPerformanceTest(sgemm_v13_tensor_core_mma_swizzle, data, num_test, "Tensor Core mma swizzle"));
-        results.push_back(runPerformanceTest(sgemm_v14_tensor_core_mma_kStage, data, num_test, "Tensor Core mma kStage"));
+        // results.push_back(runPerformanceTest(sgemm_v14_tensor_core_mma_kStage, data, num_test, "Tensor Core mma kStage"));
         results.push_back(runPerformanceTest(sgemm_v15_cutlass, data, num_test, "CUTLASS"));
+        results.push_back(runPerformanceTest(sgemm_v16_cutlass_cute, data, num_test, "CUTLASS CUTE"));
         // results.push_back(runPerformanceTest(sgemm_tensor_example, data, num_test, "Tensor Core Example"));
         results.push_back(runPerformanceTest(sgemm_cublas_tensorcore, data, num_test, "cuBLAS Tensor Core"));
         // 打印所有结果
@@ -158,7 +160,8 @@ int main() {
         // error_results.push_back(runErrorTest(sgemm_v12_tensor_core_mma, data, "Tensor Core mma"));
         // error_results.push_back(runErrorTest(sgemm_v13_tensor_core_mma_swizzle, data, "Tensor Core mma swizzle"));
         // error_results.push_back(runErrorTest(sgemm_v14_tensor_core_mma_kStage, data, "Tensor Core mma kStage"));
-        error_results.push_back(runErrorTest(sgemm_v15_cutlass, data, "CUTLASS"));
+        // error_results.push_back(runErrorTest(sgemm_v15_cutlass, data, "CUTLASS"));
+        error_results.push_back(runErrorTest(sgemm_v16_cutlass_cute, data, "CUTLASS CUTE"));
         for (const auto& result : error_results) {
             printErrorResult(result);
         }

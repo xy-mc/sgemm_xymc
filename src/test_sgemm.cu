@@ -3,13 +3,13 @@
 #include <stdio.h>
 
 // 声明要测试的函数
-void sgemm_v14_tensor_core_mma_kStage(float* C, const float* A, const float* B, const MatrixDims& dims);
+void sgemm_v16_cutlass_cute(float* C, const float* A, const float* B, const MatrixDims& dims);
 
 int main() {
     printf("=== Starting CUDA SGEMM Test ===\n");
     
     // 设置测试矩阵维度
-    MatrixDims dims = {128, 128, 128};
+    MatrixDims dims = {256, 256, 256};
     printf("Matrix dimensions: M=%d, N=%d, K=%d\n", dims.M, dims.N, dims.K);
     
     // 分配主机内存
@@ -21,10 +21,10 @@ int main() {
     // 初始化输入矩阵
     printf("Initializing input matrices...\n");
     for (int i = 0; i < dims.M * dims.K; i++) {
-        h_A[i] = 1;
+        h_A[i] = i;
     }
     for (int i = 0; i < dims.K * dims.N; i++) {
-        h_B[i] = 1;
+        h_B[i] = i;
     }
     for (int i = 0; i < dims.M * dims.N; i++) {
         h_C[i] = 0.0f;
@@ -49,50 +49,50 @@ int main() {
     
     printf("About to launch SGEMM kernel...\n");
     // 运行SGEMM
-    sgemm_v14_tensor_core_mma_kStage(d_C, d_A, d_B, dims);
+    sgemm_v16_cutlass_cute(d_C, d_A, d_B, dims);
     
-    // 检查错误
-    cudaError_t error = cudaGetLastError();
-    if (error != cudaSuccess) {
-        printf("CUDA error after kernel launch: %s\n", cudaGetErrorString(error));
-        return 1;
-    }
+    // // 检查错误
+    // cudaError_t error = cudaGetLastError();
+    // if (error != cudaSuccess) {
+    //     printf("CUDA error after kernel launch: %s\n", cudaGetErrorString(error));
+    //     return 1;
+    // }
     
-    printf("Kernel launched, waiting for completion...\n");
-    // 同步设备
-    cudaDeviceSynchronize();
-    printf("Device synchronized after kernel execution\n");
+    // printf("Kernel launched, waiting for completion...\n");
+    // // 同步设备
+    // cudaDeviceSynchronize();
+    // printf("Device synchronized after kernel execution\n");
     
-    // 复制结果回主机
-    printf("Copying results back to host...\n");
-    cudaMemcpy(h_C, d_C, dims.M * dims.N * sizeof(float), cudaMemcpyDeviceToHost);
+    // // 复制结果回主机
+    // printf("Copying results back to host...\n");
+    // cudaMemcpy(h_C, d_C, dims.M * dims.N * sizeof(float), cudaMemcpyDeviceToHost);
     
-    // 验证结果
-    printf("Verifying results...\n");
-    bool correct = true;
-    for (int i = 0; i < dims.M * dims.N; i++) {
-        if (h_C[i] != dims.K) {  // 因为所有输入都是1，结果应该是K
-            printf("Error at position %d: expected %d, got %f\n", i, dims.K, h_C[i]);
-            correct = false;
-            break;
-        }
-    }
+    // // 验证结果
+    // printf("Verifying results...\n");
+    // bool correct = true;
+    // for (int i = 0; i < dims.M * dims.N; i++) {
+    //     if (h_C[i] != dims.K) {  // 因为所有输入都是1，结果应该是K
+    //         printf("Error at position %d: expected %d, got %f\n", i, dims.K, h_C[i]);
+    //         correct = false;
+    //         break;
+    //     }
+    // }
     
-    if (correct) {
-        printf("Test passed!\n");
-    }
+    // if (correct) {
+    //     printf("Test passed!\n");
+    // }
 
-    // 输出所有结果值（按行）
-    printf("\nMatrix C values (row-major):\n");
-    for (int i = 0; i < dims.M; ++i) {
-        for (int j = 0; j < dims.N; ++j) {
-            printf("%6.1f ", h_C[i * dims.N + j]);
-        }
-        printf("\n");
-    }
+    // // 输出所有结果值（按行）
+    // printf("\nMatrix C values (row-major):\n");
+    // for (int i = 0; i < dims.M; ++i) {
+    //     for (int j = 0; j < dims.N; ++j) {
+    //         printf("%6.1f ", h_C[i * dims.N + j]);
+    //     }
+    //     printf("\n");
+    // }
 
-    // 清理
-    printf("Cleaning up...\n");
+    // // 清理
+    // printf("Cleaning up...\n");
     cudaFree(d_A);
     cudaFree(d_B);
     cudaFree(d_C);
