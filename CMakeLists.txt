@@ -1,6 +1,13 @@
 cmake_minimum_required(VERSION 3.8 FATAL_ERROR)
 project(sgemm_optimization CUDA CXX)
 
+# 默认构建类型为 Release（当未显式指定时）
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    message(STATUS "No build type specified. Defaulting to Release")
+    set(CMAKE_BUILD_TYPE "Release" CACHE STRING "Choose the type of build." FORCE)
+    set_property(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS "Debug" "Release" "MinSizeRel" "RelWithDebInfo")
+endif()
+
 # 设置CUDA架构
 set(CMAKE_CUDA_ARCHITECTURES 86)  # 根据你的GPU调整
 
@@ -54,6 +61,7 @@ set(SOURCES
     src/sgemm_v14_tensor_core_mma_kStage.cu
     src/sgemm_v15_cutlass.cu
     src/sgemm_v16_cutlass_cute.cu
+    src/sgemm_v17_cutlass_cute_Optimize.cu
     src/sgemm_cublas.cu
     src/sgemm_cublas_tensor_core.cu
     src/utils.cu
@@ -63,7 +71,7 @@ set(SOURCES
 add_executable(sgemm_benchmark ${SOURCES})
 
 # 创建测试程序
-add_executable(test_sgemm src/test_sgemm.cu src/sgemm_v16_cutlass_cute.cu)
+add_executable(test_sgemm src/test_sgemm.cu src/sgemm_v17_cutlass_cute_Optimize.cu)
 
 # 链接CUDA库
 target_link_libraries(sgemm_benchmark cublas cudart)

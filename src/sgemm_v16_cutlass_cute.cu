@@ -395,7 +395,7 @@ void sgemm_v16_cutlass_cute(float* C, const float* A, const float* B, const Matr
                                     Layout<Shape<_2,_4>>{},    
                                     Tile<_128,_128,_8>{});      
     
-    // print_latex(make_tiled_mma(cute::SM80_8x8x4_F64F64F64F64_TN{}));
+    // print_latex(make_tiled_mma(cute::SM80_16x8x8_F32TF32TF32F32_TN{}));
     // print_latex(mmaC);
     // Copy_Atom<DefaultCopy, half_t> s2r_atom_A;
     // Copy_Atom<UniversalCopy<half_t>, half_t> s2r_atom_A;
