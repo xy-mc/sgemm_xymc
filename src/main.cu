@@ -93,11 +93,11 @@ int main() {
         // {128, 128, 128},
         // {256, 256, 256},
         // {512, 512, 512},
-        // {1024, 1024, 1024},
-        // {2048, 2048, 2048},
-        // {4096, 4096, 4096},
-        // {8192, 8192, 8192}, // 大于等于这个尺寸会导致compute throughput不合理下降
-        {16384, 16384, 16384},
+        {1024, 1024, 1024},
+        {2048, 2048, 1024},
+        {4096, 4096, 1024},
+        {8192, 8192, 1024}, // 大于等于这个尺寸会导致compute throughput不合理下降
+        // {16384, 16384, 16384},
         // {32768, 32768, 32768}
     };
 
@@ -131,7 +131,7 @@ int main() {
         // results.push_back(runPerformanceTest(sgemm_v11_tensor_core_cp_async, data, num_test, "Tensor Core cp.async"));
         // results.push_back(runPerformanceTest(sgemm_v12_tensor_core_mma, data, num_test, "Tensor Core mma"));
         // results.push_back(runPerformanceTest(sgemm_v13_tensor_core_mma_swizzle, data, num_test, "Tensor Core mma swizzle"));
-        // results.push_back(runPerformanceTest(sgemm_v14_tensor_core_mma_kStage, data, num_test, "Tensor Core mma kStage"));
+        results.push_back(runPerformanceTest(sgemm_v14_tensor_core_mma_kStage, data, num_test, "Tensor Core mma kStage"));
         // results.push_back(runPerformanceTest(sgemm_v15_cutlass, data, num_test, "CUTLASS"));
         // results.push_back(runPerformanceTest(sgemm_v16_cutlass_cute, data, num_test, "CUTLASS CUTE"));
         results.push_back(runPerformanceTest(sgemm_v17_cutlass_cute_Optimize, data, num_test, "CUTLASS CUTE Optimize"));
@@ -163,8 +163,8 @@ int main() {
         // error_results.push_back(runErrorTest(sgemm_v13_tensor_core_mma_swizzle, data, "Tensor Core mma swizzle"));
         // error_results.push_back(runErrorTest(sgemm_v14_tensor_core_mma_kStage, data, "Tensor Core mma kStage"));
         // error_results.push_back(runErrorTest(sgemm_v15_cutlass, data, "CUTLASS"));
-        // error_results.push_back(runErrorTest(sgemm_v16_cutlass_cute, data, "CUTLASS CUTE"));
-        // error_results.push_back(runErrorTest(sgemm_v17_cutlass_cute_Optimize, data, "CUTLASS CUTE Optimize"));
+        error_results.push_back(runErrorTest(sgemm_v16_cutlass_cute, data, "CUTLASS CUTE"));
+        error_results.push_back(runErrorTest(sgemm_v17_cutlass_cute_Optimize, data, "CUTLASS CUTE Optimize"));
         for (const auto& result : error_results) {
             printErrorResult(result);
         }

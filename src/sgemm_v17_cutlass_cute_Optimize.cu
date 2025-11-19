@@ -10,7 +10,7 @@
 #include "cutlass/util/print_error.hpp"
 #include "cutlass/util/GPU_Clock.hpp"
 // #include "cutlass/util/helper_cuda.hpp"
-
+#include "../include/PTX.h"
 #include "../include/sgemm_common.h"
 
 #ifndef DEBUG_MASK
@@ -115,11 +115,11 @@ gemm_device_optimize(ProblemShape shape_MNK, CtaTiler cta_tiler,
     Tensor gC = local_tile(mC, cta_tiler, cta_coord, Step<_1,_1, X>{});  // (BLK_M,BLK_N)
 
     // Shared memory buffers
-    extern __shared__ char shared_memory[];
+    extern __shared__ __align__(16) char shared_memory[];
     using SharedStorage = SharedStorage<TA, TB, ASmemLayout, BSmemLayout>;
     SharedStorage& smem = *reinterpret_cast<SharedStorage*>(shared_memory);
     Tensor sA = make_tensor(make_smem_ptr(smem.A.begin()), sA_layout);   // (BLK_M,BLK_K,PIPE)
-    Tensor sB = make_tensor(make_smem_ptr(smem.B.begin()), sB_layout);   // (BLK_K,BLK_N,PIPE)
+    Tensor sB = make_tensor(make_smem_ptr(smem.B.begin()), sB_layout);   // (BLK_N,BLK_K,PIPE)
 
     //
     // Partition the copying of A and B tiles across the threads
@@ -159,39 +159,28 @@ gemm_device_optimize(ProblemShape shape_MNK, CtaTiler cta_tiler,
     // PREFETCH
     //
 
-    auto K_PIPE_MAX = size<3>(tAsA); 
+    auto K_PIPE_MAX = size<3>(tAsA);  // bP : 4
 
     // Total count of tiles
-    int k_tile_count = size<3>(tAgA);
+    int k_tile_count = size<3>(tAgA);  // k上循环的次数 : K / bK
     // Current tile index in gmem to read from
     int k_tile_next = 0;
-    
-    // if (block0() && (threadIdx.x/32) == 0) {
-    //     auto GA = tAgA(_,_,_,0);
-    //     auto SA = tAsA(_,_,_,0);
-    //     auto smem_base = make_smem_ptr<TA>(smem.A.begin()).get();
-    //     debug_print_cpy(GA, SA, smem_base);
-    // }
 
     // Start async loads for all pipes but the last
     CUTE_UNROLL
     for (int k_pipe = 0; k_pipe < K_PIPE_MAX-1; ++k_pipe) {
-        copy(copy_a, tAgA(_,_,_,k_tile_next), tAsA(_,_,_,k_pipe));
-        copy(copy_b, tBgB(_,_,_,k_tile_next), tBsB(_,_,_,k_pipe));
+        for (int k = 0; k < size<1>(tAgA); k++) {
+            copy(copy_a, tAgA(_,k,_,k_tile_next), tAsA(_,k,_,k_pipe));
+        }
+
+        for (int k = 0; k < size<2>(tBgB); k++) {
+            copy(copy_b, tBgB(_,_,k,k_tile_next), tBsB(_,_,k,k_pipe));
+        }
+
         cp_async_fence();
         --k_tile_count;
         if (k_tile_count > 0) { ++k_tile_next; }
     }
-
-    // Define A/B partitioning and C accumulators
-    
-    // auto sB_T = make_tensor(
-    //     sB.data(),
-    //     make_layout(
-    //       make_shape(size<1>(sB), size<0>(sB), size<2>(sB)),
-    //       make_stride(stride<1>(sB), stride<0>(sB), stride<2>(sB))
-    //     )
-    // );
 
     ThrMMA thr_mma = mma.get_slice(threadIdx.x);
     Tensor tCgC = thr_mma.partition_C(gC);                               // (MMA,MMA_M,MMA_N)
@@ -264,7 +253,7 @@ gemm_device_optimize(ProblemShape shape_MNK, CtaTiler cta_tiler,
     #endif
 
     // Size of the register pipeline
-    auto K_BLOCK_MAX = size<2>(tCrA);
+    auto K_BLOCK_MAX = size<2>(tCrA);  // K上的循环次数 : KMmaCopyK
 
     // PREFETCH register pipeline
     if (K_BLOCK_MAX > 1) {
@@ -273,8 +262,9 @@ gemm_device_optimize(ProblemShape shape_MNK, CtaTiler cta_tiler,
         __syncthreads();
 
         // Prefetch the first rmem from the first k-tile
-        copy(s2r_atom_a, tXsA_p(_,_,Int<0>{}), tXrA(_,_,Int<0>{}));
-        copy(s2r_atom_b, tXsB_p(_,_,Int<0>{}), tXrB(_,_,Int<0>{}));
+        copy(s2r_copy_a, tXsA_p(_,_,Int<0>{}), tXrA(_,_,Int<0>{}));
+        copy(s2r_copy_b, tXsB_p(_,_,Int<0>{}), tXrB(_,_,Int<0>{}));
+        
     }
 
     // if (block0() && (threadIdx.x/32)==0) {
@@ -313,13 +303,18 @@ gemm_device_optimize(ProblemShape shape_MNK, CtaTiler cta_tiler,
 
             // Load A, B shmem->regs for k_block+1
             auto k_block_next = (k_block + Int<1>{}) % K_BLOCK_MAX;      // static
-            copy(s2r_atom_a, tXsA_p(_,_,k_block_next), tXrA(_,_,k_block_next));
-            copy(s2r_atom_b, tXsB_p(_,_,k_block_next), tXrB(_,_,k_block_next));
+            copy(s2r_copy_a, tXsA_p(_,_,k_block_next), tXrA(_,_,k_block_next));
+            copy(s2r_copy_b, tXsB_p(_,_,k_block_next), tXrB(_,_,k_block_next));
+            
             // Copy gmem to smem before computing gemm on each k-pipe
             if (k_block == 0)
             {
-                copy(copy_a, tAgA(_,_,_,k_tile_next), tAsA(_,_,_,smem_pipe_write));
-                copy(copy_b, tBgB(_,_,_,k_tile_next), tBsB(_,_,_,smem_pipe_write));
+                for (int k = 0; k < size<1>(tAgA); k++) {
+                    copy(copy_a, tAgA(_,k,_,k_tile_next), tAsA(_,k,_,smem_pipe_write));
+                }
+                for (int k = 0; k < size<2>(tBgB); k++) {
+                    copy(copy_b, tBgB(_,_,k,k_tile_next), tBsB(_,_,k,smem_pipe_write));
+                }
                 cp_async_fence();
 
                 // Advance the gmem tile
@@ -356,15 +351,29 @@ void sgemm_v17_cutlass_cute_Optimize(float* C, const float* A, const float* B, c
     auto N = int(dims.N);
     auto K = int(dims.K);
 
+    constexpr int KMmaAtomM = 16;
+    constexpr int KMmaAtomN = 8;
+    constexpr int KMmaAtomK = 8;
+
+    constexpr int KMmaWarpM = 2;
+    constexpr int KMmaWarpK = 1;
+    constexpr int KMmaWarpN = 4;
+
+    constexpr int KMmaCopyM = 4;
+    constexpr int KMmaCopyK = 2;
+    constexpr int KMmaCopyN = 4;
+
+    constexpr int NumThreads = WARP_SIZE * KMmaWarpM * KMmaWarpK * KMmaWarpN;
+
     auto prob_shape = make_shape(M, N, K);
 
     auto dA = make_stride(K, Int<1>{});                      // (dM, dK)
     auto dB = make_stride(Int<1>{}, N);                      // (dK, dN)
     auto dC = make_stride(N, Int<1>{});                      // (dM, dN)
 
-    auto bM = Int<128>{};
-    auto bN = Int<128>{};
-    auto bK = Int< 8>{};
+    auto bM = Int<KMmaAtomM * KMmaWarpM * KMmaCopyM>{};
+    auto bN = Int<KMmaAtomN * KMmaWarpN * KMmaCopyN>{};
+    auto bK = Int<KMmaAtomK * KMmaWarpK * KMmaCopyK>{};
 
     auto cta_tiler = make_shape(bM, bN, bK);
 
@@ -379,28 +388,51 @@ void sgemm_v17_cutlass_cute_Optimize(float* C, const float* A, const float* B, c
     auto sA = tile_to_shape(swizzle_atom_A, make_shape(bM, bK, bP));
     auto sB = tile_to_shape(swizzle_atom_B, make_shape(bN, bK, bP));
 
+    // print_layout(sA(_,_,0));
+    // print_layout(sB(_,_,0));
     // print_layout(sB(_,_,0));
     // auto sA = make_layout(make_shape(bM, bK, bP),make_stride(bK, Int<1>{}, Int<bM * bK>{}));
     // auto sB = make_layout(make_shape(bN, bK, bP),make_stride(Int<1>{}, bN, Int<bN * bK>{}));
 
     auto sC = make_layout(make_shape(bM, bN), make_stride(bN, Int<1>{}));
 
+    constexpr int NumRow = bK / 4;
+    constexpr int NumCol = bN / 4;
 
     TiledCopy copyA = make_tiled_copy(Copy_Atom<SM80_CP_ASYNC_CACHEALWAYS<uint128_t>, TA>{},
-                                        Layout<Shape<_128,_2>,Stride<_2,_1>>{},  
+                                        Layout<Shape<Int<NumThreads / NumRow>, Int<NumRow>>,
+                                        Stride<Int<NumRow>, _1>>{},  
                                         Layout<Shape< _1,_4>,Stride<_0,_1>>{});
 
     
     TiledCopy copyB = make_tiled_copy(Copy_Atom<SM80_CP_ASYNC_CACHEALWAYS<uint128_t>, TB>{},
-                                        Layout<Shape<_32,_8>,Stride<_1,_32>>{},  
+                                        Layout<Shape<Int<NumCol>, Int<NumThreads / NumCol>>,
+                                        Stride<_1, Int<NumCol>>>{},  
                                         Layout<Shape< _4,_1>,Stride<_1,_0>>{});
     
-    
+    // print_latex(copyA);
+    // print_latex(copyB);
+
     TiledMMA mmaC = make_tiled_mma(SM80_16x8x8_F32TF32TF32F32_TN{},
-                                    Layout<Shape<_2,_4>>{},    
-                                    Tile<_128,_128,_8>{});
-                                    // Layout<Shape<_4, _2>, Stride<_2, _1>>>{});   
+                                    Layout<Shape<Int<KMmaWarpM>, Int<KMmaWarpN>>>{},    
+                                    Tile<Int<bM>, Int<bN>, Int<KMmaAtomK>>{});
+                                    
+    // print_latex(mmaC);
+    // TiledCopy copyA = make_tiled_copy(Copy_Atom<SM80_CP_ASYNC_CACHEALWAYS<uint128_t>, TA>{},
+    //                                     Layout<Shape<_128,_2>,
+    //                                     Stride<_2,_1>>{},  
+    //                                     Layout<Shape< _1,_4>,Stride<_0,_1>>{});
+
     
+    // TiledCopy copyB = make_tiled_copy(Copy_Atom<SM80_CP_ASYNC_CACHEALWAYS<uint128_t>, TB>{},
+    //                                     Layout<Shape<_32,_8>,
+    //                                     Stride<_1,_32>>{},  
+    //                                     Layout<Shape< _4,_1>,Stride<_1,_0>>{});
+    
+    
+    // TiledMMA mmaC = make_tiled_mma(SM80_16x8x8_F32TF32TF32F32_TN{},
+    //                                 Layout<Shape<_2,_4>>{},    
+    //                                 Tile<_128,_128,_8>{});
     // print_latex(mmaC);
     
     Copy_Atom<SM75_U32x4_LDSM_N, TA> s2r_atom_A;
